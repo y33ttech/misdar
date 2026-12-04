@@ -6,7 +6,8 @@ import {
   Plus,
   RotateCcw,
   Save,
-  Sparkles,
+  Upload,
+  Users,
   Wrench,
   XCircle,
 } from 'lucide-react';
@@ -20,8 +21,8 @@ import type {
 } from './types';
 import {
   createBlankInspectionFromTemplates,
+  createEmptyInspection,
   createId,
-  createSampleInspection,
   getRoomStatus,
 } from './data/presets';
 import {
@@ -152,22 +153,22 @@ export const App: React.FC = () => {
   };
 
   const handleStartFreshFromTemplates = () => {
-    const fresh = createBlankInspectionFromTemplates(
-      templates,
-      report.unitName || '',
-      report.inspectorName
-    );
+    const fresh =
+      templates.length > 0
+        ? createBlankInspectionFromTemplates(
+            templates,
+            report.unitName || '',
+            report.inspectorName
+          )
+        : createEmptyInspection(report.unitName || '', report.inspectorName);
     setReport(fresh);
     setExpandedRoomId(fresh.rooms[0]?.id ?? null);
     setActiveTab('inspection');
-    notify('נפתח מסדר חדש ונקי מתוך תבנית החדרים!');
-  };
-
-  const handleLoadSample = () => {
-    const sample = createSampleInspection();
-    setReport(sample);
-    setExpandedRoomId(sample.rooms[0]?.id ?? null);
-    notify('נטען מסדר דוגמה (שמות כלליים בלבד).');
+    notify(
+      templates.length > 0
+        ? 'נפתח מסדר חדש ונקי מתוך תבנית החדרים!'
+        : 'נפתח מסדר חדש ונקי — לחץ "הוסף חדר" כדי להתחיל.'
+    );
   };
 
   const handleSaveTemplates = (nextTemplates: RoomTemplate[]) => {
@@ -426,56 +427,95 @@ export const App: React.FC = () => {
               </div>
             </div>
 
-            {/* Rooms Accordion List */}
-            <div className="rooms-list">
-              {report.rooms.map((room, index) => (
-                <RoomCardEditor
-                  key={room.id}
-                  room={room}
-                  isExpanded={expandedRoomId === room.id}
-                  isLast={index === report.rooms.length - 1}
-                  onToggleExpand={() =>
-                    setExpandedRoomId((prev) => (prev === room.id ? null : room.id))
-                  }
-                  onUpdate={updateRoom}
-                  onDelete={() => deleteRoom(room.id)}
-                  onFinishAndNext={(status) => handleFinishAndNext(index, status)}
-                />
-              ))}
-            </div>
+            {/* Rooms Accordion List or Clean Empty State */}
+            {report.rooms.length === 0 ? (
+              <div className="card" style={{ textAlign: 'center', padding: '2.25rem 1.25rem' }}>
+                <h2 style={{ margin: '0 0 0.45rem', fontSize: '1.2rem', fontWeight: 700 }}>
+                  עדיין אין חדרים במסדר הפעיל
+                </h2>
+                <p
+                  className="field-hint"
+                  style={{ margin: '0 auto 1.25rem', maxWidth: '28rem', fontSize: '0.92rem' }}
+                >
+                  התחל בהוספת החדר הראשון שלך, ייבא רשימת חדרים מטקסט קיים, או הגדר פעם אחת את תבנית החדרים הקבועה של הגף.
+                </p>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '0.6rem',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <button type="button" className="btn btn-primary" onClick={addNewRoom}>
+                    <Plus size={18} />
+                    הוסף חדר ראשון
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => setImportModalOpen(true)}
+                  >
+                    <Upload size={16} />
+                    ייבוא חכם מטקסט
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => setActiveTab('roster')}
+                  >
+                    <Users size={16} />
+                    הגדר חדרים קבועים
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="rooms-list">
+                {report.rooms.map((room, index) => (
+                  <RoomCardEditor
+                    key={room.id}
+                    room={room}
+                    isExpanded={expandedRoomId === room.id}
+                    isLast={index === report.rooms.length - 1}
+                    onToggleExpand={() =>
+                      setExpandedRoomId((prev) => (prev === room.id ? null : room.id))
+                    }
+                    onUpdate={updateRoom}
+                    onDelete={() => deleteRoom(room.id)}
+                    onFinishAndNext={(status) => handleFinishAndNext(index, status)}
+                  />
+                ))}
+              </div>
+            )}
 
             {/* Bottom Actions */}
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: '0.75rem',
-                marginTop: '1.25rem',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-            >
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.55rem' }}>
+            {report.rooms.length > 0 && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '0.75rem',
+                  marginTop: '1.25rem',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
                 <button type="button" className="btn btn-outline" onClick={addNewRoom}>
                   <Plus size={18} />
                   הוסף חדר למסדר
                 </button>
-                <button type="button" className="btn btn-ghost" onClick={handleLoadSample}>
-                  <Sparkles size={16} />
-                  טען מסדר דוגמה
+
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ padding: '0.75rem 1.5rem', fontSize: '1.02rem' }}
+                  onClick={() => openExportWithPreset('full')}
+                >
+                  <FileDown size={19} />
+                  המשך לייצוא PDF ודוחות
                 </button>
               </div>
-
-              <button
-                type="button"
-                className="btn btn-primary"
-                style={{ padding: '0.75rem 1.5rem', fontSize: '1.02rem' }}
-                onClick={() => setActiveTab('export')}
-              >
-                <FileDown size={19} />
-                המשך לייצוא PDF ודוחות
-              </button>
-            </div>
+            )}
           </section>
         )}
 

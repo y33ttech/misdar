@@ -145,8 +145,18 @@ export const RosterManager: React.FC<RosterManagerProps> = ({
       </div>
 
       {/* Template Rooms List */}
-      <div className="rooms-list">
-        {templates.map((tpl) => (
+      {templates.length === 0 ? (
+        <div className="card" style={{ textAlign: 'center', padding: '2rem 1.25rem' }}>
+          <p style={{ margin: '0 0 0.4rem', fontWeight: 700, fontSize: '1.02rem' }}>
+            עדיין לא הוגדרו חדרים קבועים בתבנית.
+          </p>
+          <p className="field-hint" style={{ margin: 0, fontSize: '0.88rem' }}>
+            הוסף חדרים בטופס למעלה או לחץ על ״ייבוא חכם מטקסט״ כדי לייבא רשימת חדרים וחיילים קיימת.
+          </p>
+        </div>
+      ) : (
+        <div className="rooms-list">
+          {templates.map((tpl) => (
           <div key={tpl.id} className="card-flat" style={{ boxShadow: 'var(--shadow-sm)' }}>
             <div
               style={{
@@ -229,7 +239,8 @@ export const RosterManager: React.FC<RosterManagerProps> = ({
             </div>
           </div>
         ))}
-      </div>
+        </div>
+      )}
     </section>
   );
 };

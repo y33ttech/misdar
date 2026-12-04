@@ -81,64 +81,15 @@ export function getRoomStatusLabel(status: RoomStatus): string {
   }
 }
 
-export const INITIAL_ROOM_TEMPLATES: RoomTemplate[] = [
-  {
-    id: 'tpl_room_101',
-    roomNumber: '101',
-    soldiers: ['חייל 1', 'חייל 2', 'חייל 3', 'חייל 4'],
-  },
-  {
-    id: 'tpl_room_102',
-    roomNumber: '102',
-    soldiers: ['חייל 5', 'חייל 6', 'חייל 7', 'חייל 8'],
-  },
-  {
-    id: 'tpl_room_103',
-    roomNumber: '103',
-    soldiers: ['חייל 9', 'חייל 10', 'חייל 11', 'חייל 12'],
-  },
-];
-
-export function createSampleInspection(): InspectionReport {
+export function createEmptyInspection(unitName = '', inspectorName = ''): InspectionReport {
   return {
     id: createId('misdar'),
-    title: 'סיכום מסדר מגורים — גף לדוגמה',
-    unitName: 'גף לדוגמה',
+    title: unitName ? `סיכום מסדר מגורים ${unitName}` : 'סיכום מסדר מגורים',
+    unitName,
     date: getTodayISO(),
-    inspectorName: '',
+    inspectorName,
     updatedAt: new Date().toISOString(),
-    rooms: [
-      {
-        id: createId('room'),
-        roomNumber: '101',
-        soldiers: ['חייל 1', 'חייל 2', 'חייל 3', 'חייל 4'],
-        presentSoldiers: ['חייל 1', 'חייל 2', 'חייל 4'],
-        maintenanceIssues: ['השלמות צבע', 'מעצור לדלת'],
-        uniformNotes: 'אין',
-        generalNotes: ['ניקיון וסדר במקרר', 'ניקיון חלונות ואדן חלון'],
-        status: 'passed',
-      },
-      {
-        id: createId('room'),
-        roomNumber: '102',
-        soldiers: ['חייל 5', 'חייל 6', 'חייל 7', 'חייל 8'],
-        presentSoldiers: ['חייל 5', 'חייל 6', 'חייל 7', 'חייל 8'],
-        maintenanceIssues: ['תיקון תריס'],
-        uniformNotes: 'אין',
-        generalNotes: ['שמות לארונות', 'סדר בארונות'],
-        status: 'passed',
-      },
-      {
-        id: createId('room'),
-        roomNumber: '103',
-        soldiers: ['חייל 9', 'חייל 10', 'חייל 11', 'חייל 12'],
-        presentSoldiers: ['חייל 9', 'חייל 11'],
-        maintenanceIssues: [],
-        uniformNotes: 'אין',
-        generalNotes: ['ניקיון מראה', 'אבק מעל המקרר'],
-        status: 'failed',
-      },
-    ],
+    rooms: [],
   };
 }
 
