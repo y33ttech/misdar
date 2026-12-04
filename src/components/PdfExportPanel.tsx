@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -10,24 +10,40 @@ import {
   Share2,
   SlidersHorizontal,
   Wrench,
+  XCircle,
 } from 'lucide-react';
 import type { InspectionReport, PdfExportOptions, PdfExportPreset } from '../types';
-import { formatHebrewDate, getPresetExportOptions } from '../data/presets';
+import {
+  buildReportFileName,
+  formatHebrewDate,
+  getPresetExportOptions,
+  getRoomStatus,
+  getRoomStatusLabel,
+} from '../data/presets';
 import { generateSmartRtlPdf } from '../utils/pdfGenerator';
 import { formatReportAsText } from '../utils/textFormat';
 
 interface PdfExportPanelProps {
   report: InspectionReport;
+  initialPreset?: PdfExportPreset;
   onNotify: (message: string) => void;
 }
 
-export const PdfExportPanel: React.FC<PdfExportPanelProps> = ({ report, onNotify }) => {
+export const PdfExportPanel: React.FC<PdfExportPanelProps> = ({
+  report,
+  initialPreset = 'full',
+  onNotify,
+}) => {
   const [options, setOptions] = useState<PdfExportOptions>(() =>
-    getPresetExportOptions('full', report)
+    getPresetExportOptions(initialPreset, report)
   );
   const [isExporting, setIsExporting] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setOptions(getPresetExportOptions(initialPreset, report));
+  }, [initialPreset, report.id]);
 
   const selectPreset = (preset: PdfExportPreset) => {
     setOptions(getPresetExportOptions(preset, report));
@@ -45,18 +61,7 @@ export const PdfExportPanel: React.FC<PdfExportPanelProps> = ({ report, onNotify
   };
 
   const docTitle = options.customTitle.trim() || report.title || 'סיכום מסדר מגורים';
-
-  const buildFileName = () => {
-    const cleanDate = report.date || 'today';
-    const suffixMap: Record<PdfExportPreset, string> = {
-      full: 'misdar-full',
-      maintenance_only: 'misdar-binuy',
-      general_only: 'misdar-general',
-      maintenance_and_general: 'misdar-summary',
-      custom: 'misdar-custom',
-    };
-    return `${suffixMap[options.preset]}-${cleanDate}.pdf`;
-  };
+  const generatedFileName = buildReportFileName(report, options);
 
   const handleGeneratePdf = async (preferShare: boolean) => {
     if (!previewRef.current) return;
@@ -64,7 +69,7 @@ export const PdfExportPanel: React.FC<PdfExportPanelProps> = ({ report, onNotify
     try {
       const result = await generateSmartRtlPdf(
         previewRef.current,
-        buildFileName(),
+        generatedFileName,
         preferShare
       );
       onNotify(
@@ -98,24 +103,28 @@ export const PdfExportPanel: React.FC<PdfExportPanelProps> = ({ report, onNotify
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
-  const totalSoldiers = report.rooms.reduce((sum, r) => sum + r.soldiers.length, 0);
-  const totalPresent = report.rooms.reduce((sum, r) => sum + r.presentSoldiers.length, 0);
-  const totalMaintenance = report.rooms.reduce(
+  const allFailedRooms = report.rooms.filter((r) => getRoomStatus(r) === 'failed');
+  const scopedRooms = options.onlyFailedRooms ? allFailedRooms : report.rooms;
+
+  const totalSoldiers = scopedRooms.reduce((sum, r) => sum + r.soldiers.length, 0);
+  const totalPresent = scopedRooms.reduce((sum, r) => sum + r.presentSoldiers.length, 0);
+  const totalMaintenance = scopedRooms.reduce(
     (sum, r) => sum + r.maintenanceIssues.length,
     0
   );
-  const totalGeneral = report.rooms.reduce((sum, r) => sum + r.generalNotes.length, 0);
+  const totalGeneral = scopedRooms.reduce((sum, r) => sum + r.generalNotes.length, 0);
 
-  const maintenanceRooms = report.rooms.filter(
+  const maintenanceRooms = scopedRooms.filter(
     (r) => !options.hideEmptyRooms || r.maintenanceIssues.length > 0
   );
-  const generalRooms = report.rooms.filter(
+  const generalRooms = scopedRooms.filter(
     (r) => !options.hideEmptyRooms || r.generalNotes.length > 0
   );
 
   const badgeLabelMap: Record<PdfExportPreset, string> = {
     full: 'דוח מסדר מלא',
     maintenance_only: 'תקלות בינוי בלבד',
+    failed_only: 'חדרים שלא עברו מסדר',
     general_only: 'הערות כלליות בלבד',
     maintenance_and_general: 'בינוי והערות כלליות',
     custom: 'דוח מותאם אישית',
@@ -128,18 +137,21 @@ export const PdfExportPanel: React.FC<PdfExportPanelProps> = ({ report, onNotify
           <h1 className="section-title">דוחות וייצוא PDF</h1>
           <div className="deco-line" />
           <p className="section-subtitle">
-            בחר סוג דוח — מסדר מלא, ריכוז תקלות בינוי בלבד, הערות כלליות בלבד או שילוב מותאם — והורד PDF מוכן לשליחה.
+            בחר סוג דוח — מסדר מלא, תקלות בינוי בלבד, חדרים שלא עברו/נכשלו או הערות כלליות — והורד PDF שכולל את שמות החדרים בשם הקובץ.
           </p>
         </div>
       </div>
 
       <div className="export-layout">
         {/* Controls Column */}
-        <aside className="export-controls-panel no-print" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <aside
+          className="export-controls-panel no-print"
+          style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}
+        >
           {/* Quick Presets */}
           <div className="card">
             <h2 style={{ margin: '0 0 0.75rem', fontSize: '1.05rem', fontWeight: 700 }}>
-              1. בחר תבנית דוח
+              1. בחר סוג דוח
             </h2>
 
             <div className="preset-grid">
@@ -152,7 +164,7 @@ export const PdfExportPanel: React.FC<PdfExportPanelProps> = ({ report, onNotify
                 <div>
                   <span className="preset-title">דוח מסדר מלא</span>
                   <span className="preset-desc">
-                    כל החדרים, חיילים, נוכחים, בינוי, לבוש, הערות כלליות + טבלת ריכוז בינוי
+                    כל החדרים, סטטוס עבר/נכשל, נוכחות, בינוי, לבוש והערות + ריכוז בינוי
                   </span>
                 </div>
               </button>
@@ -164,11 +176,29 @@ export const PdfExportPanel: React.FC<PdfExportPanelProps> = ({ report, onNotify
                 }`}
                 onClick={() => selectPreset('maintenance_only')}
               >
-                <Wrench size={20} color="#ff425c" style={{ flexShrink: 0, marginTop: 2 }} />
+                <Wrench size={20} color="#d97706" style={{ flexShrink: 0, marginTop: 2 }} />
                 <div>
-                  <span className="preset-title">סקשן תקלות בינוי בלבד</span>
+                  <span className="preset-title">דוח תקלות בינוי בלבד</span>
                   <span className="preset-desc">
                     ריכוז ממוקד לפי חדרים להעברה ישירה לבינוי / תחזוקה (מסנן חדרים תקינים)
+                  </span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className={`preset-card-btn ${
+                  options.preset === 'failed_only' ? 'selected' : ''
+                }`}
+                onClick={() => selectPreset('failed_only')}
+              >
+                <XCircle size={20} color="#ff425c" style={{ flexShrink: 0, marginTop: 2 }} />
+                <div>
+                  <span className="preset-title">
+                    דוח חדרים שלא עברו / נכשלו ({allFailedRooms.length})
+                  </span>
+                  <span className="preset-desc">
+                    מציג אך ורק חדרים שסומנו כלא עברו מסדר עם כל הליקויים לתיקון ומסדר חוזר
                   </span>
                 </div>
               </button>
@@ -234,6 +264,15 @@ export const PdfExportPanel: React.FC<PdfExportPanelProps> = ({ report, onNotify
               <label className="checkbox-row">
                 <input
                   type="checkbox"
+                  checked={options.onlyFailedRooms}
+                  onChange={(e) => updateOption('onlyFailedRooms', e.target.checked)}
+                />
+                <span>סנן רק חדרים שלא עברו / נכשלו במסדר</span>
+              </label>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
                   checked={options.includeRoomCards}
                   onChange={(e) => updateOption('includeRoomCards', e.target.checked)}
                 />
@@ -296,6 +335,17 @@ export const PdfExportPanel: React.FC<PdfExportPanelProps> = ({ report, onNotify
               <label className="checkbox-row">
                 <input
                   type="checkbox"
+                  checked={options.includeFailedSummarySection}
+                  onChange={(e) =>
+                    updateOption('includeFailedSummarySection', e.target.checked)
+                  }
+                />
+                <span>סקשן ריכוז חדרים שנכשלו</span>
+              </label>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
                   checked={options.includeMaintenanceSummarySection}
                   onChange={(e) =>
                     updateOption('includeMaintenanceSummarySection', e.target.checked)
@@ -332,6 +382,19 @@ export const PdfExportPanel: React.FC<PdfExportPanelProps> = ({ report, onNotify
               3. הפקה ושיתוף
             </h2>
 
+            <div
+              style={{
+                background: 'var(--surface-alt)',
+                borderRadius: 'var(--radius-sm)',
+                padding: '0.5rem 0.65rem',
+                fontSize: '0.78rem',
+                color: 'var(--muted-text)',
+                wordBreak: 'break-word',
+              }}
+            >
+              <strong>שם קובץ לשמירה:</strong> {generatedFileName}
+            </div>
+
             <button
               type="button"
               className="btn btn-primary btn-full"
@@ -361,7 +424,14 @@ export const PdfExportPanel: React.FC<PdfExportPanelProps> = ({ report, onNotify
               הדפסה / שמירה כ-PDF וקטורי
             </button>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginTop: '0.2rem' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: '0.5rem',
+                marginTop: '0.2rem',
+              }}
+            >
               <button type="button" className="btn btn-ghost btn-sm" onClick={handleCopyText}>
                 {copiedText ? <Check size={15} color="#4e9f3d" /> : <Copy size={15} />}
                 {copiedText ? 'הועתק!' : 'העתק טקסט'}
@@ -400,10 +470,13 @@ export const PdfExportPanel: React.FC<PdfExportPanelProps> = ({ report, onNotify
               {/* Meta Summary Strip */}
               <div className="pdf-meta-strip" data-pdf-block="meta">
                 <span>
-                  <strong>סה״כ חדרים:</strong> {report.rooms.length}
+                  <strong>חדרים בדוח:</strong> {scopedRooms.length}
                 </span>
                 <span>
-                  <strong>נוכחות במסדר:</strong> {totalPresent}/{totalSoldiers} חיילים
+                  <strong>נכשלו במסדר:</strong> {allFailedRooms.length}
+                </span>
+                <span>
+                  <strong>נוכחות:</strong> {totalPresent}/{totalSoldiers}
                 </span>
                 <span>
                   <strong>תקלות בינוי:</strong> {totalMaintenance}
@@ -413,99 +486,176 @@ export const PdfExportPanel: React.FC<PdfExportPanelProps> = ({ report, onNotify
                 </span>
               </div>
 
+              {/* Failed Rooms Summary Section */}
+              {options.includeFailedSummarySection && (
+                <div className="pdf-summary-box" data-pdf-block="summary-failed">
+                  <div className="pdf-summary-head maintenance">
+                    <span>ריכוז חדרים שלא עברו / נכשלו במסדר</span>
+                    <span>{allFailedRooms.length} חדרים</span>
+                  </div>
+                  {allFailedRooms.length === 0 ? (
+                    <div style={{ padding: '0.9rem 1rem', fontSize: '0.9rem' }}>
+                      כל החדרים עברו את המסדר בהצלחה — אין חדרים שנכשלו.
+                    </div>
+                  ) : (
+                    <table className="pdf-summary-table">
+                      <thead>
+                        <tr>
+                          <th style={{ width: '5.5rem' }}>חדר</th>
+                          <th>סיכום ליקויים עיקריים</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {allFailedRooms.map((room) => {
+                          const combinedNotes = [
+                            ...room.maintenanceIssues.map((m) => `בינוי: ${m}`),
+                            ...(room.uniformNotes.trim() && room.uniformNotes.trim() !== 'אין'
+                              ? [`לבוש: ${room.uniformNotes.trim()}`]
+                              : []),
+                            ...room.generalNotes,
+                          ];
+                          return (
+                            <tr key={room.id}>
+                              <td style={{ fontWeight: 800, color: '#c81d38' }}>
+                                חדר {room.roomNumber}
+                              </td>
+                              <td>
+                                {combinedNotes.length === 0 ? (
+                                  'סומן כלא עבר מסדר'
+                                ) : (
+                                  <ul className="pdf-bullet-list">
+                                    {combinedNotes.map((item, idx) => (
+                                      <li key={idx}>{item}</li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              )}
+
               {/* Per-room detail cards */}
               {options.includeRoomCards && (
                 <>
                   <div className="pdf-section-title-block" data-pdf-block="rooms-heading">
-                    <h3 className="pdf-section-title">פירוט מסדר לפי חדרים</h3>
+                    <h3 className="pdf-section-title">
+                      {options.onlyFailedRooms
+                        ? 'פירוט חדרים שלא עברו מסדר'
+                        : 'פירוט מסדר לפי חדרים'}
+                    </h3>
                     <div className="deco-line" />
                   </div>
 
-                  {report.rooms.map((room) => (
-                    <div
-                      key={room.id}
-                      className="pdf-room-block"
-                      data-pdf-block={`room-${room.id}`}
-                    >
-                      <div className="pdf-room-head">
-                        <span className="pdf-room-title">מספר חדר - {room.roomNumber}</span>
-                        {options.includeAttendance && (
-                          <span className="pdf-room-attendance">
-                            נוכחות: {room.presentSoldiers.length}/{room.soldiers.length}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="pdf-room-rows">
-                        {options.includeSoldiers && (
-                          <div className="pdf-field-row">
-                            <span className="pdf-field-key">שמות חיילי החדר:</span>
-                            <span className="pdf-field-val">
-                              {room.soldiers.length > 0 ? room.soldiers.join(', ') : 'לא הוזנו'}
-                            </span>
-                          </div>
-                        )}
-
-                        {options.includeAttendance && (
-                          <div className="pdf-field-row">
-                            <span className="pdf-field-key">שמות נוכחים במסדר:</span>
-                            <span className="pdf-field-val">
-                              {room.presentSoldiers.length > 0
-                                ? room.presentSoldiers.join(', ')
-                                : 'אין'}
-                            </span>
-                          </div>
-                        )}
-
-                        {options.includeMaintenance && (
-                          <div className="pdf-field-row">
-                            <span className="pdf-field-key">תקלות בינוי:</span>
-                            <div className="pdf-field-val">
-                              {room.maintenanceIssues.length === 0 ? (
-                                'אין'
-                              ) : room.maintenanceIssues.length === 1 ? (
-                                room.maintenanceIssues[0]
-                              ) : (
-                                <ul className="pdf-bullet-list">
-                                  {room.maintenanceIssues.map((issue, idx) => (
-                                    <li key={idx}>{issue}</li>
-                                  ))}
-                                </ul>
-                              )}
-                            </div>
-                          </div>
-                        )}
-
-                        {options.includeUniform && (
-                          <div className="pdf-field-row">
-                            <span className="pdf-field-key">הערות הופעה ולבוש:</span>
-                            <span className="pdf-field-val">
-                              {room.uniformNotes.trim() || 'אין'}
-                            </span>
-                          </div>
-                        )}
-
-                        {options.includeGeneral && (
-                          <div className="pdf-field-row">
-                            <span className="pdf-field-key">הערות כלליות:</span>
-                            <div className="pdf-field-val">
-                              {room.generalNotes.length === 0 ? (
-                                'אין'
-                              ) : room.generalNotes.length === 1 ? (
-                                room.generalNotes[0]
-                              ) : (
-                                <ul className="pdf-bullet-list">
-                                  {room.generalNotes.map((note, idx) => (
-                                    <li key={idx}>{note}</li>
-                                  ))}
-                                </ul>
-                              )}
-                            </div>
-                          </div>
-                        )}
+                  {scopedRooms.length === 0 ? (
+                    <div className="pdf-room-block" data-pdf-block="empty-rooms">
+                      <div style={{ padding: '1rem', fontSize: '0.92rem' }}>
+                        אין חדרים להצגה לפי הסינון שנבחר.
                       </div>
                     </div>
-                  ))}
+                  ) : (
+                    scopedRooms.map((room) => {
+                      const status = getRoomStatus(room);
+                      return (
+                        <div
+                          key={room.id}
+                          className="pdf-room-block"
+                          data-pdf-block={`room-${room.id}`}
+                        >
+                          <div className="pdf-room-head">
+                            <span className="pdf-room-title">
+                              מספר חדר - {room.roomNumber}
+                            </span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                              <span className={`pdf-status-pill pdf-status-${status}`}>
+                                {getRoomStatusLabel(status)}
+                              </span>
+                              {options.includeAttendance && (
+                                <span className="pdf-room-attendance">
+                                  נוכחות: {room.presentSoldiers.length}/{room.soldiers.length}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="pdf-room-rows">
+                            {options.includeSoldiers && (
+                              <div className="pdf-field-row">
+                                <span className="pdf-field-key">שמות חיילי החדר:</span>
+                                <span className="pdf-field-val">
+                                  {room.soldiers.length > 0
+                                    ? room.soldiers.join(', ')
+                                    : 'לא הוזנו'}
+                                </span>
+                              </div>
+                            )}
+
+                            {options.includeAttendance && (
+                              <div className="pdf-field-row">
+                                <span className="pdf-field-key">שמות נוכחים במסדר:</span>
+                                <span className="pdf-field-val">
+                                  {room.presentSoldiers.length > 0
+                                    ? room.presentSoldiers.join(', ')
+                                    : 'אין'}
+                                </span>
+                              </div>
+                            )}
+
+                            {options.includeMaintenance && (
+                              <div className="pdf-field-row">
+                                <span className="pdf-field-key">תקלות בינוי:</span>
+                                <div className="pdf-field-val">
+                                  {room.maintenanceIssues.length === 0 ? (
+                                    'אין'
+                                  ) : room.maintenanceIssues.length === 1 ? (
+                                    room.maintenanceIssues[0]
+                                  ) : (
+                                    <ul className="pdf-bullet-list">
+                                      {room.maintenanceIssues.map((issue, idx) => (
+                                        <li key={idx}>{issue}</li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                            {options.includeUniform && (
+                              <div className="pdf-field-row">
+                                <span className="pdf-field-key">הערות הופעה ולבוש:</span>
+                                <span className="pdf-field-val">
+                                  {room.uniformNotes.trim() || 'אין'}
+                                </span>
+                              </div>
+                            )}
+
+                            {options.includeGeneral && (
+                              <div className="pdf-field-row">
+                                <span className="pdf-field-key">הערות כלליות:</span>
+                                <div className="pdf-field-val">
+                                  {room.generalNotes.length === 0 ? (
+                                    'אין'
+                                  ) : room.generalNotes.length === 1 ? (
+                                    room.generalNotes[0]
+                                  ) : (
+                                    <ul className="pdf-bullet-list">
+                                      {room.generalNotes.map((note, idx) => (
+                                        <li key={idx}>{note}</li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
                 </>
               )}
 

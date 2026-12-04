@@ -1,3 +1,5 @@
+export type RoomStatus = 'pending' | 'passed' | 'failed';
+
 export interface RoomTemplate {
   id: string;
   roomNumber: string;
@@ -12,7 +14,8 @@ export interface RoomInspection {
   maintenanceIssues: string[];
   uniformNotes: string;
   generalNotes: string[];
-  completed: boolean;
+  status: RoomStatus;
+  completed?: boolean; // legacy compatibility
 }
 
 export interface InspectionReport {
@@ -28,6 +31,7 @@ export interface InspectionReport {
 export type PdfExportPreset =
   | 'full'
   | 'maintenance_only'
+  | 'failed_only'
   | 'general_only'
   | 'maintenance_and_general'
   | 'custom';
@@ -35,6 +39,7 @@ export type PdfExportPreset =
 export interface PdfExportOptions {
   preset: PdfExportPreset;
   customTitle: string;
+  onlyFailedRooms: boolean;
   includeRoomCards: boolean;
   includeSoldiers: boolean;
   includeAttendance: boolean;
@@ -43,6 +48,7 @@ export interface PdfExportOptions {
   includeGeneral: boolean;
   includeMaintenanceSummarySection: boolean;
   includeGeneralSummarySection: boolean;
+  includeFailedSummarySection: boolean;
   hideEmptyRooms: boolean;
 }
 

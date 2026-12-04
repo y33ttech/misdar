@@ -46,7 +46,7 @@ html {
   direction: rtl;
   font-family: var(--font-family);
   color: var(--navy);
-  background-color: var(--white);
+  background-color: var(--navy);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
@@ -89,6 +89,9 @@ button {
   background-color: var(--navy);
   color: var(--white);
   box-shadow: 0 3px 12px rgba(11, 19, 26, 0.25);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
 }
 
 .header-top-strip {
@@ -329,7 +332,7 @@ button {
   border-top: 1px solid rgba(147, 156, 163, 0.35);
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: max(0.35rem, env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -4px 14px rgba(11, 19, 26, 0.22);
 }
 
@@ -694,6 +697,11 @@ button {
   border-right: 4px solid var(--idf-green);
 }
 
+.room-card.failed {
+  border-right: 4px solid var(--alert-red);
+  border-color: rgba(255, 66, 92, 0.45);
+}
+
 .room-card-header {
   width: 100%;
   background: var(--white);
@@ -733,6 +741,81 @@ button {
 
 .room-card.completed .room-number-pill {
   background-color: var(--idf-green);
+}
+
+.room-card.failed .room-number-pill {
+  background-color: var(--alert-red);
+}
+
+.status-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+}
+
+.status-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0.55rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid #cbd5e1;
+  background-color: var(--white);
+  color: var(--navy);
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: all 0.14s ease;
+}
+
+.status-seg-btn.active-passed {
+  background-color: var(--idf-green);
+  border-color: var(--idf-green);
+  color: var(--white);
+}
+
+.status-seg-btn.active-failed {
+  background-color: var(--alert-red);
+  border-color: var(--alert-red);
+  color: var(--white);
+}
+
+.status-seg-btn.active-pending {
+  background-color: var(--navy);
+  border-color: var(--navy);
+  color: var(--white);
+}
+
+.btn-danger {
+  background-color: var(--alert-red);
+  color: var(--white);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background-color: #e12d47;
+}
+
+.pdf-status-pill {
+  display: inline-block;
+  padding: 0.14rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.pdf-status-passed {
+  background-color: rgba(78, 159, 61, 0.15);
+  color: #2f6e22;
+}
+
+.pdf-status-failed {
+  background-color: rgba(255, 66, 92, 0.15);
+  color: #c81d38;
+}
+
+.pdf-status-pending {
+  background-color: #e2e8f0;
+  color: #475569;
 }
 
 .room-number-label {

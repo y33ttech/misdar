@@ -14,9 +14,11 @@ import {
   Users,
   Wrench,
   X,
+  XCircle,
 } from 'lucide-react';
-import type { RoomInspection } from '../types';
+import type { RoomInspection, RoomStatus } from '../types';
 import {
+  getRoomStatus,
   QUICK_GENERAL_TAGS,
   QUICK_MAINTENANCE_TAGS,
   QUICK_UNIFORM_TAGS,
@@ -29,7 +31,7 @@ interface RoomCardEditorProps {
   onToggleExpand: () => void;
   onUpdate: (updated: RoomInspection) => void;
   onDelete: () => void;
-  onCompleteAndNext: () => void;
+  onFinishAndNext: (status: RoomStatus) => void;
 }
 
 export const RoomCardEditor: React.FC<RoomCardEditorProps> = ({
@@ -39,7 +41,7 @@ export const RoomCardEditor: React.FC<RoomCardEditorProps> = ({
   onToggleExpand,
   onUpdate,
   onDelete,
-  onCompleteAndNext,
+  onFinishAndNext,
 }) => {
   const [newSoldier, setNewSoldier] = useState('');
 
@@ -168,6 +170,7 @@ export const RoomCardEditor: React.FC<RoomCardEditorProps> = ({
     setOtherUniformText('');
   };
 
+  const roomStatus = getRoomStatus(room);
   const extraPresentSoldiers = room.presentSoldiers.filter(
     (name) => !room.soldiers.includes(name)
   );
@@ -176,7 +179,7 @@ export const RoomCardEditor: React.FC<RoomCardEditorProps> = ({
   return (
     <article
       className={`room-card ${isExpanded ? 'expanded' : ''} ${
-        room.completed ? 'completed' : ''
+        roomStatus === 'passed' ? 'completed' : roomStatus === 'failed' ? 'failed' : ''
       }`}
     >
       <button
@@ -199,7 +202,20 @@ export const RoomCardEditor: React.FC<RoomCardEditorProps> = ({
             </div>
 
             <div className="room-badges-row">
-              <span className="pill-badge pill-green">
+              {roomStatus === 'failed' && (
+                <span className="pill-badge pill-red">
+                  <XCircle size={12} />
+                  לא עבר / נכשל
+                </span>
+              )}
+              {roomStatus === 'passed' && (
+                <span className="pill-badge pill-green">
+                  <CheckCircle2 size={12} />
+                  עבר מסדר
+                </span>
+              )}
+
+              <span className="pill-badge pill-navy">
                 <UserCheck size={12} />
                 נוכחים: {room.presentSoldiers.length}/{room.soldiers.length}
               </span>
@@ -230,7 +246,8 @@ export const RoomCardEditor: React.FC<RoomCardEditorProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: '#445d76' }}>
-          {room.completed && <CheckCircle2 size={20} color="#4e9f3d" />}
+          {roomStatus === 'passed' && <CheckCircle2 size={20} color="#4e9f3d" />}
+          {roomStatus === 'failed' && <XCircle size={20} color="#ff425c" />}
           {isExpanded ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
         </div>
       </button>
@@ -254,15 +271,32 @@ export const RoomCardEditor: React.FC<RoomCardEditorProps> = ({
             </div>
 
             <div className="field-group">
-              <span className="field-label">סטטוס חדר</span>
-              <button
-                type="button"
-                className={`btn btn-full ${room.completed ? 'btn-green' : 'btn-ghost'}`}
-                onClick={() => onUpdate({ ...room, completed: !room.completed })}
-              >
-                <CheckCircle2 size={17} />
-                {room.completed ? 'חדר נבדק והושלם' : 'סמן חדר כהושלם'}
-              </button>
+              <span className="field-label">תוצאת מסדר בחדר</span>
+              <div className="status-segmented" role="group" aria-label="תוצאת מסדר בחדר">
+                <button
+                  type="button"
+                  className={`status-seg-btn ${roomStatus === 'passed' ? 'active-passed' : ''}`}
+                  onClick={() => onUpdate({ ...room, status: 'passed' })}
+                >
+                  <CheckCircle2 size={15} />
+                  עבר
+                </button>
+                <button
+                  type="button"
+                  className={`status-seg-btn ${roomStatus === 'failed' ? 'active-failed' : ''}`}
+                  onClick={() => onUpdate({ ...room, status: 'failed' })}
+                >
+                  <XCircle size={15} />
+                  לא עבר
+                </button>
+                <button
+                  type="button"
+                  className={`status-seg-btn ${roomStatus === 'pending' ? 'active-pending' : ''}`}
+                  onClick={() => onUpdate({ ...room, status: 'pending' })}
+                >
+                  ממתין
+                </button>
+              </div>
             </div>
           </div>
 
@@ -722,15 +756,26 @@ export const RoomCardEditor: React.FC<RoomCardEditorProps> = ({
               מחק חדר
             </button>
 
-            <button
-              type="button"
-              className="btn btn-green"
-              onClick={onCompleteAndNext}
-            >
-              <CheckCircle2 size={17} />
-              <span>{isLast ? 'סיים חדר אחרון' : 'שמור ועבור לחדר הבא'}</span>
-              {!isLast && <ArrowLeft size={16} />}
-            </button>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => onFinishAndNext('failed')}
+              >
+                <XCircle size={16} />
+                <span>{isLast ? 'סמן לא עבר' : 'לא עבר — הבא'}</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-green btn-sm"
+                onClick={() => onFinishAndNext('passed')}
+              >
+                <CheckCircle2 size={16} />
+                <span>{isLast ? 'סמן עבר' : 'עבר — לחדר הבא'}</span>
+                {!isLast && <ArrowLeft size={15} />}
+              </button>
+            </div>
           </div>
         </div>
       )}

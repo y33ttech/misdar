@@ -1,7 +1,7 @@
 import React from 'react';
-import { Calendar, FileDown, FolderOpen, Save, Trash2, Wrench } from 'lucide-react';
+import { Calendar, FileDown, FolderOpen, Save, Trash2, Wrench, XCircle } from 'lucide-react';
 import type { InspectionReport } from '../types';
-import { formatHebrewDate } from '../data/presets';
+import { formatHebrewDate, getRoomStatus } from '../data/presets';
 
 interface HistoryPanelProps {
   history: InspectionReport[];
@@ -57,6 +57,13 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
               (acc, r) => acc + r.generalNotes.length,
               0
             );
+            const failedRoomsCount = item.rooms.filter(
+              (r) => getRoomStatus(r) === 'failed'
+            ).length;
+            const roomLabels = item.rooms
+              .map((r) => r.roomNumber)
+              .filter(Boolean)
+              .join(', ');
 
             return (
               <div key={item.id} className="card" style={{ padding: '1rem 1.15rem' }}>
@@ -73,13 +80,24 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                     <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 700 }}>
                       {item.title}
                     </h3>
+                    {roomLabels && (
+                      <div className="field-hint" style={{ marginTop: '0.2rem' }}>
+                        חדרים: {roomLabels}
+                      </div>
+                    )}
                     <div className="room-badges-row" style={{ marginTop: '0.45rem' }}>
                       <span className="pill-badge pill-navy">
                         <Calendar size={12} />
                         {formatHebrewDate(item.date)}
                       </span>
                       <span className="pill-badge pill-green">{item.rooms.length} חדרים</span>
-                      <span className="pill-badge pill-red">
+                      {failedRoomsCount > 0 && (
+                        <span className="pill-badge pill-red">
+                          <XCircle size={12} />
+                          {failedRoomsCount} נכשלו
+                        </span>
+                      )}
+                      <span className="pill-badge pill-amber">
                         <Wrench size={12} />
                         {totalMaint} תקלות בינוי
                       </span>

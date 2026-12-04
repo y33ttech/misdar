@@ -1,11 +1,25 @@
-import type { InspectionReport, RoomTemplate } from '../types';
-import { createSampleInspection, INITIAL_ROOM_TEMPLATES } from '../data/presets';
+import type { InspectionReport, RoomInspection, RoomTemplate } from '../types';
+import { createSampleInspection, getRoomStatus, INITIAL_ROOM_TEMPLATES } from '../data/presets';
 
 const KEYS = {
   ACTIVE_REPORT: 'misdar_active_report_v2',
   TEMPLATES: 'misdar_room_templates_v2',
   HISTORY: 'misdar_history_v2',
 };
+
+function normalizeRoom(room: RoomInspection): RoomInspection {
+  return {
+    ...room,
+    status: getRoomStatus(room),
+  };
+}
+
+function normalizeReport(report: InspectionReport): InspectionReport {
+  return {
+    ...report,
+    rooms: Array.isArray(report.rooms) ? report.rooms.map(normalizeRoom) : [],
+  };
+}
 
 function safeRead<T>(key: string): T | null {
   try {
@@ -28,7 +42,7 @@ function safeWrite(key: string, value: unknown): void {
 export function loadActiveReport(): InspectionReport {
   const saved = safeRead<InspectionReport>(KEYS.ACTIVE_REPORT);
   if (saved && Array.isArray(saved.rooms)) {
-    return saved;
+    return normalizeReport(saved);
   }
   const sample = createSampleInspection();
   safeWrite(KEYS.ACTIVE_REPORT, sample);
@@ -57,7 +71,7 @@ export function saveRoomTemplates(templates: RoomTemplate[]): void {
 
 export function loadHistory(): InspectionReport[] {
   const saved = safeRead<InspectionReport[]>(KEYS.HISTORY);
-  return Array.isArray(saved) ? saved : [];
+  return Array.isArray(saved) ? saved.map(normalizeReport) : [];
 }
 
 export function saveHistory(history: InspectionReport[]): void {

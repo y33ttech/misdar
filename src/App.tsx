@@ -7,12 +7,22 @@ import {
   RotateCcw,
   Save,
   Sparkles,
+  Wrench,
+  XCircle,
 } from 'lucide-react';
-import type { ActiveTab, InspectionReport, RoomInspection, RoomTemplate } from './types';
+import type {
+  ActiveTab,
+  InspectionReport,
+  PdfExportPreset,
+  RoomInspection,
+  RoomStatus,
+  RoomTemplate,
+} from './types';
 import {
   createBlankInspectionFromTemplates,
   createId,
   createSampleInspection,
+  getRoomStatus,
 } from './data/presets';
 import {
   loadActiveReport,
@@ -37,6 +47,7 @@ interface BeforeInstallPromptEvent extends Event {
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('inspection');
+  const [exportPresetIntent, setExportPresetIntent] = useState<PdfExportPreset>('full');
   const [report, setReport] = useState<InspectionReport>(() => loadActiveReport());
   const [templates, setTemplates] = useState<RoomTemplate[]>(() => loadRoomTemplates());
   const [history, setHistory] = useState<InspectionReport[]>(() => loadHistory());
@@ -110,7 +121,7 @@ export const App: React.FC = () => {
       maintenanceIssues: [],
       uniformNotes: 'אין',
       generalNotes: [],
-      completed: false,
+      status: 'pending',
     };
     setReport((prev) => ({
       ...prev,
@@ -119,19 +130,25 @@ export const App: React.FC = () => {
     setExpandedRoomId(newRoom.id);
   };
 
-  const handleCompleteAndNext = (index: number) => {
+  const handleFinishAndNext = (index: number, status: RoomStatus) => {
     const room = report.rooms[index];
     if (!room) return;
-    updateRoom({ ...room, completed: true });
+    updateRoom({ ...room, status });
 
+    const statusWord = status === 'failed' ? 'סומן כלא עבר (נכשל)' : 'סומן כעבר מסדר';
     const nextRoom = report.rooms[index + 1];
     if (nextRoom) {
       setExpandedRoomId(nextRoom.id);
-      notify(`חדר ${room.roomNumber} סומן כהושלם — עובר לחדר ${nextRoom.roomNumber}`);
+      notify(`חדר ${room.roomNumber} ${statusWord} — עובר לחדר ${nextRoom.roomNumber}`);
     } else {
       setExpandedRoomId(null);
-      notify('כל החדרים מולאו! ניתן לעבור לייצוא PDF.');
+      notify(`חדר ${room.roomNumber} ${statusWord}! ניתן לעבור לייצוא PDF.`);
     }
+  };
+
+  const openExportWithPreset = (preset: PdfExportPreset) => {
+    setExportPresetIntent(preset);
+    setActiveTab('export');
   };
 
   const handleStartFreshFromTemplates = () => {
@@ -173,15 +190,26 @@ export const App: React.FC = () => {
   };
 
   const handleSaveToHistory = () => {
+    const roomNames = report.rooms
+      .map((r) => r.roomNumber.trim())
+      .filter(Boolean)
+      .join(', ');
+    const baseTitle = report.title.trim() || 'סיכום מסדר מגורים';
+    const titleWithRooms =
+      roomNames && !baseTitle.includes('חדרים')
+        ? `${baseTitle} (חדרים: ${roomNames})`
+        : baseTitle;
+
     const snapshot: InspectionReport = {
       ...report,
       id: createId('hist'),
+      title: titleWithRooms,
       updatedAt: new Date().toISOString(),
     };
     const nextHistory = [snapshot, ...history];
     setHistory(nextHistory);
     saveHistory(nextHistory);
-    notify('המסדר נשמר בהיסטוריה המקומית!');
+    notify('המסדר נשמר בהיסטוריה כולל שמות החדרים!');
   };
 
   const handleLoadFromHistory = (item: InspectionReport, goToExport = false) => {
@@ -219,7 +247,8 @@ export const App: React.FC = () => {
   };
 
   // Summary metrics
-  const completedCount = report.rooms.filter((r) => r.completed).length;
+  const passedCount = report.rooms.filter((r) => getRoomStatus(r) === 'passed').length;
+  const failedCount = report.rooms.filter((r) => getRoomStatus(r) === 'failed').length;
   const totalSoldiers = report.rooms.reduce((s, r) => s + r.soldiers.length, 0);
   const totalPresent = report.rooms.reduce((s, r) => s + r.presentSoldiers.length, 0);
   const totalMaintenance = report.rooms.reduce(
@@ -256,10 +285,26 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={() => setActiveTab('export')}
+                  onClick={() => openExportWithPreset('full')}
                 >
                   <FileDown size={17} />
-                  סיום וייצוא PDF
+                  ייצוא PDF מלא
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-navy"
+                  onClick={() => openExportWithPreset('maintenance_only')}
+                >
+                  <Wrench size={16} />
+                  דוח תקלות בינוי בלבד
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  onClick={() => openExportWithPreset('failed_only')}
+                >
+                  <XCircle size={16} />
+                  דוח נכשלים ({failedCount})
                 </button>
                 <button
                   type="button"
@@ -296,10 +341,14 @@ export const App: React.FC = () => {
             {/* Live KPI Stats */}
             <div className="stats-grid">
               <div className="stat-card green">
-                <div className="stat-label">חדרים שהושלמו</div>
+                <div className="stat-label">עברו מסדר</div>
                 <div className="stat-value">
-                  {completedCount}/{report.rooms.length}
+                  {passedCount}/{report.rooms.length}
                 </div>
+              </div>
+              <div className="stat-card red">
+                <div className="stat-label">לא עברו / נכשלו</div>
+                <div className="stat-value">{failedCount}</div>
               </div>
               <div className="stat-card">
                 <div className="stat-label">נוכחות במסדר</div>
@@ -307,15 +356,9 @@ export const App: React.FC = () => {
                   {totalPresent}/{totalSoldiers}
                 </div>
               </div>
-              <div className="stat-card red">
+              <div className="stat-card navy">
                 <div className="stat-label">תקלות בינוי</div>
                 <div className="stat-value">{totalMaintenance}</div>
-              </div>
-              <div className="stat-card navy">
-                <div className="stat-label">הערות כלליות</div>
-                <div className="stat-value">
-                  {report.rooms.reduce((s, r) => s + r.generalNotes.length, 0)}
-                </div>
               </div>
             </div>
 
@@ -396,7 +439,7 @@ export const App: React.FC = () => {
                   }
                   onUpdate={updateRoom}
                   onDelete={() => deleteRoom(room.id)}
-                  onCompleteAndNext={() => handleCompleteAndNext(index)}
+                  onFinishAndNext={(status) => handleFinishAndNext(index, status)}
                 />
               ))}
             </div>
@@ -436,7 +479,13 @@ export const App: React.FC = () => {
           </section>
         )}
 
-        {activeTab === 'export' && <PdfExportPanel report={report} onNotify={notify} />}
+        {activeTab === 'export' && (
+          <PdfExportPanel
+            report={report}
+            initialPreset={exportPresetIntent}
+            onNotify={notify}
+          />
+        )}
 
         {activeTab === 'roster' && (
           <RosterManager

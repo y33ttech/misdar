@@ -1,4 +1,11 @@
-import type { InspectionReport, PdfExportOptions, PdfExportPreset, RoomTemplate } from '../types';
+import type {
+  InspectionReport,
+  PdfExportOptions,
+  PdfExportPreset,
+  RoomInspection,
+  RoomStatus,
+  RoomTemplate,
+} from '../types';
 
 export const QUICK_MAINTENANCE_TAGS: string[] = [
   'השלמות צבע',
@@ -55,6 +62,25 @@ export function formatHebrewDate(isoDate: string): string {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
+export function getRoomStatus(room: RoomInspection): RoomStatus {
+  if (room.status === 'passed' || room.status === 'failed' || room.status === 'pending') {
+    return room.status;
+  }
+  return room.completed ? 'passed' : 'pending';
+}
+
+export function getRoomStatusLabel(status: RoomStatus): string {
+  switch (status) {
+    case 'passed':
+      return 'עבר מסדר';
+    case 'failed':
+      return 'לא עבר (נכשל)';
+    case 'pending':
+    default:
+      return 'ממתין לבדיקה';
+  }
+}
+
 export const INITIAL_ROOM_TEMPLATES: RoomTemplate[] = [
   {
     id: 'tpl_room_101',
@@ -90,7 +116,7 @@ export function createSampleInspection(): InspectionReport {
         maintenanceIssues: ['השלמות צבע', 'מעצור לדלת'],
         uniformNotes: 'אין',
         generalNotes: ['ניקיון וסדר במקרר', 'ניקיון חלונות ואדן חלון'],
-        completed: true,
+        status: 'passed',
       },
       {
         id: createId('room'),
@@ -100,7 +126,7 @@ export function createSampleInspection(): InspectionReport {
         maintenanceIssues: ['תיקון תריס'],
         uniformNotes: 'אין',
         generalNotes: ['שמות לארונות', 'סדר בארונות'],
-        completed: true,
+        status: 'passed',
       },
       {
         id: createId('room'),
@@ -110,7 +136,7 @@ export function createSampleInspection(): InspectionReport {
         maintenanceIssues: [],
         uniformNotes: 'אין',
         generalNotes: ['ניקיון מראה', 'אבק מעל המקרר'],
-        completed: false,
+        status: 'failed',
       },
     ],
   };
@@ -136,7 +162,7 @@ export function createBlankInspectionFromTemplates(
       maintenanceIssues: [],
       uniformNotes: 'אין',
       generalNotes: [],
-      completed: false,
+      status: 'pending',
     })),
   };
 }
@@ -150,7 +176,8 @@ export function getPresetExportOptions(
     case 'maintenance_only':
       return {
         preset,
-        customTitle: `ריכוז תקלות בינוי${unitSuffix}`,
+        customTitle: `דוח תקלות בינוי בלבד${unitSuffix}`,
+        onlyFailedRooms: false,
         includeRoomCards: false,
         includeSoldiers: false,
         includeAttendance: false,
@@ -159,12 +186,30 @@ export function getPresetExportOptions(
         includeGeneral: false,
         includeMaintenanceSummarySection: true,
         includeGeneralSummarySection: false,
+        includeFailedSummarySection: false,
         hideEmptyRooms: true,
+      };
+    case 'failed_only':
+      return {
+        preset,
+        customTitle: `דוח חדרים שלא עברו מסדר${unitSuffix}`,
+        onlyFailedRooms: true,
+        includeRoomCards: true,
+        includeSoldiers: true,
+        includeAttendance: true,
+        includeMaintenance: true,
+        includeUniform: true,
+        includeGeneral: true,
+        includeMaintenanceSummarySection: false,
+        includeGeneralSummarySection: false,
+        includeFailedSummarySection: true,
+        hideEmptyRooms: false,
       };
     case 'general_only':
       return {
         preset,
         customTitle: `ריכוז הערות כלליות${unitSuffix}`,
+        onlyFailedRooms: false,
         includeRoomCards: false,
         includeSoldiers: false,
         includeAttendance: false,
@@ -173,12 +218,14 @@ export function getPresetExportOptions(
         includeGeneral: true,
         includeMaintenanceSummarySection: false,
         includeGeneralSummarySection: true,
+        includeFailedSummarySection: false,
         hideEmptyRooms: true,
       };
     case 'maintenance_and_general':
       return {
         preset,
         customTitle: `ריכוז תקלות בינוי והערות כלליות${unitSuffix}`,
+        onlyFailedRooms: false,
         includeRoomCards: false,
         includeSoldiers: false,
         includeAttendance: false,
@@ -187,12 +234,14 @@ export function getPresetExportOptions(
         includeGeneral: true,
         includeMaintenanceSummarySection: true,
         includeGeneralSummarySection: true,
+        includeFailedSummarySection: false,
         hideEmptyRooms: true,
       };
     case 'custom':
       return {
         preset,
         customTitle: report.title || `סיכום מסדר מגורים${unitSuffix}`,
+        onlyFailedRooms: false,
         includeRoomCards: true,
         includeSoldiers: true,
         includeAttendance: true,
@@ -201,6 +250,7 @@ export function getPresetExportOptions(
         includeGeneral: true,
         includeMaintenanceSummarySection: true,
         includeGeneralSummarySection: true,
+        includeFailedSummarySection: true,
         hideEmptyRooms: false,
       };
     case 'full':
@@ -208,6 +258,7 @@ export function getPresetExportOptions(
       return {
         preset: 'full',
         customTitle: report.title || `סיכום מסדר מגורים${unitSuffix}`,
+        onlyFailedRooms: false,
         includeRoomCards: true,
         includeSoldiers: true,
         includeAttendance: true,
@@ -216,7 +267,55 @@ export function getPresetExportOptions(
         includeGeneral: true,
         includeMaintenanceSummarySection: true,
         includeGeneralSummarySection: false,
+        includeFailedSummarySection: false,
         hideEmptyRooms: false,
       };
   }
+}
+
+function sanitizeFileSegment(raw: string): string {
+  return raw
+    .trim()
+    .replace(/[/\\:*?"<>|]/g, '')
+    .replace(/\s+/g, '_');
+}
+
+/**
+ * Builds a clean PDF filename that includes the report type, room names/numbers, and date.
+ */
+export function buildReportFileName(
+  report: InspectionReport,
+  options: PdfExportOptions
+): string {
+  const cleanDate = report.date || getTodayISO();
+
+  let relevantRooms = options.onlyFailedRooms
+    ? report.rooms.filter((r) => getRoomStatus(r) === 'failed')
+    : report.rooms;
+
+  if (options.preset === 'maintenance_only' && options.hideEmptyRooms) {
+    relevantRooms = relevantRooms.filter((r) => r.maintenanceIssues.length > 0);
+  } else if (options.preset === 'general_only' && options.hideEmptyRooms) {
+    relevantRooms = relevantRooms.filter((r) => r.generalNotes.length > 0);
+  }
+
+  const roomNames = relevantRooms
+    .map((r) => sanitizeFileSegment(r.roomNumber))
+    .filter(Boolean);
+
+  const prefixMap: Record<PdfExportPreset, string> = {
+    full: 'מסדר-מלא',
+    maintenance_only: 'תקלות-בינוי',
+    failed_only: 'מסדר-נכשלו',
+    general_only: 'הערות-כלליות',
+    maintenance_and_general: 'ריכוז-בינוי-וכלליות',
+    custom: 'מסדר-מותאם',
+  };
+
+  const roomsPart =
+    roomNames.length > 0
+      ? `חדרים-${roomNames.slice(0, 12).join('-')}${roomNames.length > 12 ? '-ועוד' : ''}`
+      : 'ללא-חדרים';
+
+  return `${prefixMap[options.preset]}_${roomsPart}_${cleanDate}.pdf`;
 }

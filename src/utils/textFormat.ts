@@ -1,5 +1,11 @@
 import type { InspectionReport, PdfExportOptions, RoomInspection } from '../types';
-import { createId, formatHebrewDate, getTodayISO } from '../data/presets';
+import {
+  createId,
+  formatHebrewDate,
+  getRoomStatus,
+  getRoomStatusLabel,
+  getTodayISO,
+} from '../data/presets';
 
 function isNoneValue(val: string): boolean {
   const clean = val.trim().replace(/^[-:•\s]+|[-:•\s]+$/g, '');
@@ -103,7 +109,7 @@ export function parseInspectionText(rawText: string): InspectionReport {
       maintenanceIssues,
       uniformNotes: isNoneValue(uniformClean) ? 'אין' : uniformClean,
       generalNotes,
-      completed: true,
+      status: 'passed',
     });
   };
 
@@ -203,9 +209,33 @@ export function formatReportAsText(
   }
   lines.push('');
 
+  const scopedRooms = options.onlyFailedRooms
+    ? report.rooms.filter((r) => getRoomStatus(r) === 'failed')
+    : report.rooms;
+
+  if (options.includeFailedSummarySection) {
+    const failedRooms = report.rooms.filter((r) => getRoomStatus(r) === 'failed');
+    lines.push('*--- חדרים שלא עברו / נכשלו במסדר ---*');
+    if (failedRooms.length === 0) {
+      lines.push('כל החדרים עברו את המסדר בהצלחה.');
+    } else {
+      lines.push(
+        `מספרי חדרים שנכשלו (${failedRooms.length}): ${failedRooms
+          .map((r) => `חדר ${r.roomNumber}`)
+          .join(', ')}`
+      );
+    }
+    lines.push('');
+  }
+
   if (options.includeRoomCards) {
-    for (const room of report.rooms) {
-      lines.push(`*מספר חדר - ${room.roomNumber}*`);
+    if (scopedRooms.length === 0 && options.onlyFailedRooms) {
+      lines.push('אין חדרים שסומנו כלא עברו/נכשלו במסדר זה.');
+      lines.push('');
+    }
+    for (const room of scopedRooms) {
+      const statusText = getRoomStatusLabel(getRoomStatus(room));
+      lines.push(`*מספר חדר - ${room.roomNumber}* (${statusText})`);
       if (options.includeSoldiers) {
         lines.push(
           `שמות חיילי החדר - ${room.soldiers.length > 0 ? room.soldiers.join(', ') : 'לא הוזנו'}`
@@ -244,7 +274,7 @@ export function formatReportAsText(
 
   if (options.includeMaintenanceSummarySection) {
     lines.push('*--- ריכוז תקלות בינוי ---*');
-    const roomsWithIssues = report.rooms.filter(
+    const roomsWithIssues = scopedRooms.filter(
       (r) => !options.hideEmptyRooms || r.maintenanceIssues.length > 0
     );
     if (roomsWithIssues.length === 0) {
@@ -264,7 +294,7 @@ export function formatReportAsText(
 
   if (options.includeGeneralSummarySection) {
     lines.push('*--- ריכוז הערות כלליות ---*');
-    const roomsWithNotes = report.rooms.filter(
+    const roomsWithNotes = scopedRooms.filter(
       (r) => !options.hideEmptyRooms || r.generalNotes.length > 0
     );
     if (roomsWithNotes.length === 0) {
